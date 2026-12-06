@@ -1,0 +1,40 @@
+name: Manter online (Render)
+
+# O plano gratuito do Render desliga o backend depois de 15 min sem requisições e leva cerca de
+# 1 min para religá-lo, mais que os 20 s que o site espera por uma busca (SEARCH_TIMEOUT_MS em
+# projeto/frontend/src/api.ts). Este job chama o /api/health pelo site a cada 5 min (o mínimo do
+# GitHub), passando pela mesma regra de reescrita que o navegador usa, até o fim do prazo do
+# trabalho (docs/deploy-render-neon.md). O /api/health não toca no banco: o Neon continua
+# suspendendo quando ninguém busca, sem gastar as horas de computação do plano gratuito.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: manter-online
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    if: github.repository == 'cerfdotdev/radar-publico'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chamar o /api/health pelo site
+        env:
+          SITE_URL: https://radar-publico.onrender.com
+          # Último dia em que o sistema precisa ficar no ar (UTC).
+          ATE: "2026-12-11"
+        run: |
+          if [ "$(date -u +%F)" \> "$ATE" ]; then
+            echo "::notice::Prazo encerrado em $ATE; nada a fazer."
+            exit 0
+          fi
+          # Religar leva cerca de 1 min: tenta por até 3 min antes de falhar.
+          curl --fail --silent --show-error --max-time 60 \
+            --retry 6 --retry-delay 20 --retry-all-errors \
+            "$SITE_URL/api/health"

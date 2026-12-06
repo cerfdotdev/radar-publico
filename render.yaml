@@ -1,0 +1,101 @@
+# Deploy no Render (Blueprint), com o banco PostgreSQL no Neon (docs/deploy-render-neon.md).
+#
+# Dois serviços, os dois no plano gratuito:
+# - radar-publico-backend: o backend, construído pelo Dockerfile de projeto/backend (Flask +
+#   Gunicorn). Lê o banco do Neon pela variável DATABASE_URL, que fica só no painel do Render
+#   (sync: false): a credencial nunca entra no repositório.
+# - radar-publico: o frontend, como Static Site (o build do Vite servido pela CDN do Render).
+#   As chamadas a /api/* são reescritas para o backend, então o navegador fala só com a
+#   própria origem, como atrás do nginx no docker-compose.yml.
+#
+# O Render não tem região no Brasil; o Neon do projeto fica em São Paulo (aws-sa-east-1).
+# Virginia é a região do Render mais próxima dele.
+
+services:
+  - type: web
+    name: radar-publico-backend
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerContext: ./projeto/backend
+    dockerfilePath: ./projeto/backend/Dockerfile
+    # /api/health não toca no banco: responde assim que o Gunicorn sobe.
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - projeto/backend/**
+    envVars:
+      # postgresql://radar_api:<senha>@<host do Neon>/radar?sslmode=require
+      # Usuário só leitura (projeto/db/neon/publicar-no-neon.sh) e host direto, sem "-pooler":
+      # o backend tem o próprio pool e define o statement_timeout por sessão, o que o pooler
+      # do Neon (PgBouncer em modo transação) não preserva.
+      - key: DATABASE_URL
+        sync: false
+      # O Render encaminha as requisições para a porta em PORT (padrão 10000); o Gunicorn da
+      # imagem escuta na 5000 (GUNICORN_PORT no Dockerfile).
+      - key: PORT
+        value: "5000"
+      # O Neon suspende o banco depois de 5 min parado e leva até ~1 s para voltar, mais a ida
+      # a São Paulo. 3 s (o padrão) é pouco para a primeira conexão depois disso.
+      - key: DB_POOL_TIMEOUT_S
+        value: "10"
+      - key: DB_CONNECT_TIMEOUT_S
+        value: "10"
+
+  - type: web
+    name: radar-publico
+    runtime: static
+    branch: main
+    rootDir: ./projeto/frontend
+    buildCommand: npm ci --ignore-scripts && npm run build
+    # Relativo ao rootDir; com ele, o Render só refaz o build quando projeto/frontend muda.
+    staticPublishPath: ./dist
+    autoDeployTrigger: commit
+    envVars:
+      # A mesma versão do Dockerfile do frontend.
+      - key: NODE_VERSION
+        value: 24.22.0
+    routes:
+      # A API vai para o backend; a ordem importa (vale a primeira regra que casar).
+      - type: rewrite
+        source: /api/*
+        destination: https://radar-publico-backend.onrender.com/api/*
+      # Rotas da SPA caem no index.html.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    # Os mesmos cabeçalhos do nginx do frontend (projeto/frontend/security-headers.conf).
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000; includeSubDomains
+      - path: /*
+        name: Cross-Origin-Opener-Policy
+        value: same-origin
+      - path: /*
+        name: Cross-Origin-Resource-Policy
+        value: same-origin
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'"
+      # Assets com hash no nome nunca mudam; o index.html é sempre revalidado.
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache

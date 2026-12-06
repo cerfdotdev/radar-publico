@@ -7,6 +7,7 @@ Todo o trabalho da equipe está no GitHub:
 | | |
 |---|---|
 | Aplicação online | <https://radar.dok.hatzer.cloud> |
+| Aplicação no Render (banco no Neon) | <https://radar-publico.onrender.com> ([passo a passo](docs/deploy-render-neon.md)) |
 | Repositório | <https://github.com/cerfdotdev/radar-publico> |
 | Histórico de commits | <https://github.com/cerfdotdev/radar-publico/commits/main> |
 | Pull requests e revisões | <https://github.com/cerfdotdev/radar-publico/pulls?q=is%3Apr> |
@@ -59,6 +60,7 @@ O app desktop (PySide6) usa a mesma API: veja [`projeto/desktop/README.md`](proj
 - [`docs/dados.md`](docs/dados.md): arquivos de origem e formato
 - [`docs/carga.md`](docs/carga.md): teste de carga com os dados reais (vazão, latência, sobrecarga e limitações)
 - [`docs/deploy.md`](docs/deploy.md): deploy no Dokploy com HTTPS e o deploy contínuo pelo CI
+- [`docs/deploy-render-neon.md`](docs/deploy-render-neon.md): deploy no Render (Blueprint `render.yaml`) com o banco PostgreSQL no Neon
 - [`docs/relatorio.md`](docs/relatorio.md): relatório final, com a divisão das tarefas, o histórico diário do GitHub e o burndown
 
 ## Limites e ajuste por máquina

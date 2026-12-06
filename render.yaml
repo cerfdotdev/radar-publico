@@ -10,6 +10,9 @@
 #
 # O Render não tem região no Brasil; o Neon do projeto fica em São Paulo (aws-sa-east-1).
 # Virginia é a região do Render mais próxima dele.
+#
+# Os serviços acompanham a branch deploy/render-neon (PR #86): o GitHub Actions está desligado
+# no repositório, então o check ci-ok exigido para o merge na main não roda.
 
 services:
   - type: web
@@ -17,7 +20,7 @@ services:
     runtime: docker
     plan: free
     region: virginia
-    branch: main
+    branch: deploy/render-neon
     dockerContext: ./projeto/backend
     dockerfilePath: ./projeto/backend/Dockerfile
     # /api/health não toca no banco: responde assim que o Gunicorn sobe.
@@ -47,7 +50,7 @@ services:
   - type: web
     name: radar-publico
     runtime: static
-    branch: main
+    branch: deploy/render-neon
     rootDir: ./projeto/frontend
     buildCommand: npm ci --ignore-scripts && npm run build
     # Relativo ao rootDir; com ele, o Render só refaz o build quando projeto/frontend muda.

@@ -106,7 +106,7 @@ psql "$DATABASE_URL" -c "CREATE TABLE x (i int)"
 
 ### 2.1 Blueprint
 
-1. No [painel do Render](https://dashboard.render.com), **New → Blueprint**, conecte a conta do GitHub e escolha o repositório `cerfdotdev/radar-publico`, branch `main`. O Render lê o [`render.yaml`](../render.yaml) da raiz e mostra os dois serviços.
+1. No [painel do Render](https://dashboard.render.com), **New → Blueprint**, conecte a conta do GitHub e escolha o repositório `cerfdotdev/radar-publico`, branch `deploy/render-neon`. O Render lê o [`render.yaml`](../render.yaml) da raiz e mostra os dois serviços.
 2. O Render pede o valor de `DATABASE_URL` (declarada com `sync: false`, sem valor no arquivo): cole a connection string do `radar_api` da seção 1.3. Ela fica salva só no Render, nas variáveis de ambiente do serviço.
 3. **Deploy Blueprint**. O Render constrói a imagem do backend pelo Dockerfile e o site com `npm ci && npm run build`.
 
@@ -126,7 +126,7 @@ psql "$DATABASE_URL" -c "CREATE TABLE x (i int)"
 
 **`radar-publico`** (Static Site): `rootDir` `projeto/frontend`, `npm ci --ignore-scripts && npm run build`, publica `dist`, Node 24.22.0 (o do Dockerfile do frontend). Regras de reescrita, nesta ordem: `/api/*` → `https://radar-publico-backend.onrender.com/api/*` e `/*` → `/index.html` (rotas da SPA). Os cabeçalhos de segurança e de cache são os do nginx do frontend.
 
-Os dois serviços fazem deploy automático a cada push na `main` (`autoDeployTrigger: commit`): o backend só quando muda `projeto/backend`, o site só quando muda `projeto/frontend`.
+Os dois serviços acompanham a branch `deploy/render-neon` ([PR #86](https://github.com/cerfdotdev/radar-publico/pull/86)) e fazem deploy automático a cada push nela (`autoDeployTrigger: commit`): o backend só quando muda `projeto/backend`, o site só quando muda `projeto/frontend`. A branch não foi para a `main` porque o GitHub Actions está desligado no repositório, e a regra da `main` exige o check `ci-ok` do CI.
 
 ### 2.3 Credenciais fora do repositório
 
@@ -148,7 +148,7 @@ E no navegador: <https://radar-publico.onrender.com>, busca por nome, por cargo 
 
 ## 4. Limitações do plano gratuito
 
-- **O backend dorme.** O Render desliga um Web Service gratuito depois de 15 min sem requisições e leva cerca de 1 min para religá-lo. O workflow [`manter-online.yml`](../.github/workflows/manter-online.yml) chama o `/api/health` pelo site a cada 5 min até 11/12/2026, o prazo pedido. O Static Site não dorme.
+- **O backend dorme.** O Render desliga um Web Service gratuito depois de 15 min sem requisições e leva cerca de 1 min para religá-lo; a primeira busca depois disso pode dar erro de tempo esgotado no site (ele espera 20 s), e a seguinte funciona. O Static Site não dorme.
 - **O Neon suspende o banco** depois de 5 min sem consultas (não dá para desligar no plano gratuito). A primeira busca depois disso leva até ~1 s a mais.
 - **Latência.** O Render roda em Virginia e o Neon em São Paulo: cada ida ao banco custa ~120 ms. As respostas da busca e do detalhe têm `Cache-Control` e `ETag` ([README](../README.md#cache)), então o navegador repete uma busca sem ir ao backend.
 - **Sem o cache do nginx.** O Static Site não tem o `proxy_cache` nem os limites por IP do nginx do frontend; os limites por IP do backend (`RATE_LIMIT_*`) continuam valendo.

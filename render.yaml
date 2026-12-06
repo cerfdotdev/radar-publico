@@ -46,6 +46,14 @@ services:
         value: "10"
       - key: DB_CONNECT_TIMEOUT_S
         value: "10"
+      # IP do cliente para os limites por IP (app/rate_limit.py): a posição dele no
+      # X-Forwarded-For, contando da direita. Medido no log de acesso, uma busca vinda do site
+      # chega com "cliente, CDN, CDN, saída do Static Site, CDN, balanceador do Render": 6. Com
+      # o padrão (1), a chave seria o IP interno do balanceador, e todos os visitantes
+      # dividiriam uns poucos contadores. Contar da direita ignora o que o cliente forjar à
+      # esquerda.
+      - key: PROXY_HOPS
+        value: "6"
 
   - type: web
     name: radar-publico

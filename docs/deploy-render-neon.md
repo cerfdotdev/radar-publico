@@ -122,6 +122,7 @@ psql "$DATABASE_URL" -c "CREATE TABLE x (i int)"
 | `DATABASE_URL` | `sync: false` | Pedida no painel; nunca está no repositório |
 | `PORT` | `5000` | O Render encaminha para a porta em `PORT` (padrão 10000); o Gunicorn da imagem escuta na 5000 |
 | `DB_POOL_TIMEOUT_S`, `DB_CONNECT_TIMEOUT_S` | `10` | O Neon suspende o banco depois de 5 min parado; a primeira conexão depois disso, até São Paulo, passa dos 3 s padrão |
+| `PROXY_HOPS` | `6` | Posição do IP do cliente no `X-Forwarded-For`, contando da direita, para os limites por IP (seção 3.1) |
 | `region` | `virginia` | O Render não tem região no Brasil; Virginia é a mais próxima do Neon em São Paulo |
 
 **`radar-publico`** (Static Site): `rootDir` `projeto/frontend`, `npm ci --ignore-scripts && npm run build`, publica `dist`, Node 24.22.0 (o do Dockerfile do frontend). Regras de reescrita, nesta ordem: `/api/*` → `https://radar-publico-backend.onrender.com/api/*` e `/*` → `/index.html` (rotas da SPA). Os cabeçalhos de segurança e de cache são os do nginx do frontend.
@@ -146,9 +147,19 @@ curl 'https://radar-publico.onrender.com/api/servidores?nome=MARIA%20DA%20SILVA'
 
 E no navegador: <https://radar-publico.onrender.com>, busca por nome, por cargo e órgão, por nome parecido, paginação e detalhe.
 
+### 3.1 O IP do cliente atrás do Render
+
+O backend limita requisições por IP (`RATE_LIMIT_REQUESTS`, `RATE_LIMIT_SIMILAR_REQUESTS`) e acha o IP do cliente no `X-Forwarded-For`, na posição `PROXY_HOPS` contando da direita (`ProxyFix`, `projeto/backend/app/rate_limit.py`). No compose, só o nginx do frontend fica na frente, e o padrão é 1. No Render, o log de acesso do Gunicorn (registrado por alguns minutos com `GUNICORN_CMD_ARGS=--access-logformat ...`) mostrou que uma busca feita pelo site chega assim:
+
+```
+X-Forwarded-For: <cliente>, <CDN>, <CDN>, <saída do Static Site>, <CDN>, <balanceador do Render (10.x)>
+```
+
+Com `PROXY_HOPS=1`, a chave seria o IP interno do balanceador, e todos os visitantes dividiriam uns poucos contadores. Com `PROXY_HOPS=6`, a chave é o cliente. Um `X-Forwarded-For` forjado pelo cliente entra à esquerda dessa lista e não muda a 6ª posição a partir da direita. Quem chama o backend direto, sem passar pelo site, chega com menos entradas e cai no IP do balanceador.
+
 ## 4. Limitações do plano gratuito
 
 - **O backend dorme.** O Render desliga um Web Service gratuito depois de 15 min sem requisições e leva cerca de 1 min para religá-lo; a primeira busca depois disso pode dar erro de tempo esgotado no site (ele espera 20 s), e a seguinte funciona. O Static Site não dorme.
 - **O Neon suspende o banco** depois de 5 min sem consultas (não dá para desligar no plano gratuito). A primeira busca depois disso leva até ~1 s a mais.
 - **Latência.** O Render roda em Virginia e o Neon em São Paulo: cada ida ao banco custa ~120 ms. As respostas da busca e do detalhe têm `Cache-Control` e `ETag` ([README](../README.md#cache)), então o navegador repete uma busca sem ir ao backend.
-- **Sem o cache do nginx.** O Static Site não tem o `proxy_cache` nem os limites por IP do nginx do frontend; os limites por IP do backend (`RATE_LIMIT_*`) continuam valendo.
+- **Sem o cache do nginx.** O Static Site não tem o `proxy_cache` nem os limites por IP do nginx do frontend; os limites por IP do backend (`RATE_LIMIT_*`) continuam valendo (seção 3.1).

@@ -106,8 +106,10 @@ psql "$DATABASE_URL" -c "CREATE TABLE x (i int)"
 
 ### 2.1 Blueprint
 
-1. No [painel do Render](https://dashboard.render.com), **New → Blueprint**, conecte a conta do GitHub e escolha o repositório `cerfdotdev/radar-publico`, branch `deploy/render-neon`. O Render lê o [`render.yaml`](../render.yaml) da raiz e mostra os dois serviços.
+1. No [painel do Render](https://dashboard.render.com), **New → Blueprint**. Em **Public Git Repository**, informe `https://github.com/cerfdotdev/radar-publico` (o repositório é público; não precisa autorizar o app do Render no GitHub), dê o nome `radar-publico` ao Blueprint e escolha a branch `deploy/render-neon`. O Render lê o [`render.yaml`](../render.yaml) da raiz e mostra os dois serviços.
 2. O Render pede o valor de `DATABASE_URL` (declarada com `sync: false`, sem valor no arquivo): cole a connection string do `radar_api` da seção 1.3. Ela fica salva só no Render, nas variáveis de ambiente do serviço.
+
+   Não use a connection string que o console do Neon mostra por padrão (papel `neondb_owner`, banco `neondb`, host `-pooler`). Foi o que aconteceu no primeiro deploy: a API respondeu 500, com `relation "servidor" does not exist` no log, porque o backend estava no banco vazio `neondb`. A correção foi trocar o valor em **Environment → Edit** e salvar com **Save, rebuild, and deploy**. Para conferir qual banco e usuário o Render está usando, rode como dono no Neon `SELECT datname, usename FROM pg_stat_activity WHERE backend_type = 'client backend'`: o esperado é `radar | radar_api`.
 3. **Deploy Blueprint**. O Render constrói a imagem do backend pelo Dockerfile e o site com `npm ci && npm run build`.
 
 ### 2.2 O que o `render.yaml` configura
@@ -127,7 +129,7 @@ psql "$DATABASE_URL" -c "CREATE TABLE x (i int)"
 
 **`radar-publico`** (Static Site): `rootDir` `projeto/frontend`, `npm ci --ignore-scripts && npm run build`, publica `dist`, Node 24.22.0 (o do Dockerfile do frontend). Regras de reescrita, nesta ordem: `/api/*` → `https://radar-publico-backend.onrender.com/api/*` e `/*` → `/index.html` (rotas da SPA). Os cabeçalhos de segurança e de cache são os do nginx do frontend.
 
-Os dois serviços acompanham a branch `deploy/render-neon` ([PR #86](https://github.com/cerfdotdev/radar-publico/pull/86)) e fazem deploy automático a cada push nela (`autoDeployTrigger: commit`): o backend só quando muda `projeto/backend`, o site só quando muda `projeto/frontend`. A branch não foi para a `main` porque o GitHub Actions está desligado no repositório, e a regra da `main` exige o check `ci-ok` do CI.
+Os dois serviços acompanham a branch `deploy/render-neon` ([PR #86](https://github.com/cerfdotdev/radar-publico/pull/86)). A branch não foi para a `main` porque o GitHub Actions está desligado no repositório, e a regra da `main` exige o check `ci-ok` do CI. Como o repositório entrou pela URL pública, sem o app do Render no GitHub, não há deploy automático: depois de um push, use **Manual Deploy → Deploy latest commit** em cada serviço e **Manual sync** no Blueprint (que aplica mudanças do `render.yaml`). Com o GitHub conectado ao Render, valeria o `autoDeployTrigger: commit` do arquivo.
 
 ### 2.3 Credenciais fora do repositório
 

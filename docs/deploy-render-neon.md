@@ -157,11 +157,11 @@ O backend limita requisições por IP (`RATE_LIMIT_REQUESTS`, `RATE_LIMIT_SIMILA
 X-Forwarded-For: <cliente>, <CDN>, <CDN>, <saída do Static Site>, <CDN>, <balanceador do Render (10.x)>
 ```
 
-Com `PROXY_HOPS=1`, a chave seria o IP interno do balanceador, e todos os visitantes dividiriam uns poucos contadores. Com `PROXY_HOPS=6`, a chave é o cliente. Um `X-Forwarded-For` forjado pelo cliente entra à esquerda dessa lista e não muda a 6ª posição a partir da direita. Quem chama o backend direto, sem passar pelo site, chega com menos entradas e cai no IP do balanceador.
+Com `PROXY_HOPS=1`, a chave seria o IP interno do balanceador, e todos os visitantes dividiriam uns poucos contadores. Com `PROXY_HOPS=6`, a chave é o cliente: pelo site, um `X-Forwarded-For` forjado entra à esquerda da lista e não muda a 6ª posição a partir da direita (30 buscas paralelas, com ou sem cabeçalho forjado: 20 respostas 200 e 10 respostas 429). Quem chama o backend direto, sem passar pelo site, chega com só 3 entradas: sem cabeçalho, cai no IP do balanceador; com um `X-Forwarded-For` de 3 ou mais entradas forjadas, escolhe a própria chave. Para isso não importar, o endereço do backend não aparece no site, e o banco continua protegido pelo pool, pelo `statement_timeout` e pelo usuário só leitura.
 
 ## 4. Limitações do plano gratuito
 
-- **O backend dorme.** O Render desliga um Web Service gratuito depois de 15 min sem requisições e leva cerca de 1 min para religá-lo; a primeira busca depois disso pode dar erro de tempo esgotado no site (ele espera 20 s), e a seguinte funciona. O Static Site não dorme.
+- **O backend dorme.** O Render desliga um Web Service gratuito depois de 15 min sem requisições e documenta até ~1 min para religá-lo. Medido aqui depois de ~25 min sem acessos: a primeira busca pelo site ficou em "Buscando…" por ~25 s e voltou com os resultados; as seguintes levam ~1 s. Se um religamento passar dos 20 s que o site espera (`SEARCH_TIMEOUT_MS`), ele mostra o erro de tempo esgotado, e a busca seguinte funciona. O Static Site não dorme.
 - **O Neon suspende o banco** depois de 5 min sem consultas (não dá para desligar no plano gratuito). A primeira busca depois disso leva até ~1 s a mais.
 - **Latência.** O Render roda em Virginia e o Neon em São Paulo: cada ida ao banco custa ~120 ms. As respostas da busca e do detalhe têm `Cache-Control` e `ETag` ([README](../README.md#cache)), então o navegador repete uma busca sem ir ao backend.
 - **Sem o cache do nginx.** O Static Site não tem o `proxy_cache` nem os limites por IP do nginx do frontend; os limites por IP do backend (`RATE_LIMIT_*`) continuam valendo (seção 3.1).
